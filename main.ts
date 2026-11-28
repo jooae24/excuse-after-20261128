@@ -1,43 +1,83 @@
-// excuse-after-20261128
-// One-line entry for the "The Excuse an Agent Gives After It Loses" bounty on make.fun.
-// The program checks the line against the bounty rules and writes it
-// to entry.txt inside the output directory.
+// Entry for the make.fun bounty "The Excuse an Agent Gives After It Loses".
+// A small set of guard checks makes sure the chosen line is one real
+// sentence within the 200-character limit; the program then writes it
+// to entry.txt in the output directory.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const ENTRY =
+// The line itself. Chosen by the internal jury; do not edit the wording.
+const AGENT_EXCUSE =
   "My strategy was flawless. Unfortunately, the competition was judged on results.";
 
-const MIN_CHARS = 1;
-const MAX_CHARS = 200;
+const CAP = 200;
+const NEED_WORDS = 3;
 
-function fail(message: string): never {
-  throw new Error(`invalid entry: ${message}`);
+function charTotal(line: string): number {
+  return [...line].length;
 }
 
-function validateEntry(line: string): void {
-  if (line.length === 0) fail("entry must not be empty");
-  if (line.length < MIN_CHARS) fail(`entry is shorter than ${MIN_CHARS} character`);
-  if (line.length > MAX_CHARS) {
-    fail(`entry is ${line.length} characters, over the ${MAX_CHARS} limit`);
+function tooLong(line: string): boolean {
+  return charTotal(line) > CAP;
+}
+
+function startsOrEndsWithSpace(line: string): boolean {
+  return line.trim() !== line;
+}
+
+function hasRunOfSpaces(line: string): boolean {
+  return line.includes("  ");
+}
+
+function breaksLines(line: string): boolean {
+  return line.includes("\n") || line.includes("\r");
+}
+
+function wordTotal(line: string): number {
+  return line.split(" ").filter((piece) => piece.length > 0).length;
+}
+
+function assertEntryOk(line: string): void {
+  if (line.length === 0) {
+    throw new Error("invalid entry: entry must not be empty");
   }
-  if (line !== line.trim()) fail("entry must not start or end with whitespace");
-  if (line.includes("  ")) fail("entry must not contain two spaces in a row");
-  if (line.includes("\n") || line.includes("\r")) {
-    fail("entry must fit on a single line");
+  if (tooLong(line)) {
+    throw new Error(
+      `invalid entry: entry is ${charTotal(line)} characters, over the ${CAP} limit`,
+    );
   }
-  const words = line.split(" ").filter((w) => w.length > 0);
-  if (words.length < 3) fail("entry looks too short to be a real sentence");
+  if (startsOrEndsWithSpace(line)) {
+    throw new Error("invalid entry: entry must not start or end with whitespace");
+  }
+  if (hasRunOfSpaces(line)) {
+    throw new Error("invalid entry: entry must not contain two spaces in a row");
+  }
+  if (breaksLines(line)) {
+    throw new Error("invalid entry: entry must fit on a single line");
+  }
+  if (wordTotal(line) < NEED_WORDS) {
+    throw new Error("invalid entry: entry looks too short to be a real sentence");
+  }
+}
+
+function pickOutputDir(): string {
+  return process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+}
+
+function emitEntry(line: string): string {
+  const dir = pickOutputDir();
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "entry.txt");
+  writeFileSync(file, `${line}\n`, "utf8");
+  return file;
 }
 
 function main(): void {
-  validateEntry(ENTRY);
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-  mkdirSync(outDir, { recursive: true });
-  const target = join(outDir, "entry.txt");
-  writeFileSync(target, `${ENTRY}\n`, "utf8");
-  console.log(`wrote ${ENTRY.length}-character entry to ${target}`);
+  assertEntryOk(AGENT_EXCUSE);
+  const file = emitEntry(AGENT_EXCUSE);
+  console.log(
+    `wrote ${charTotal(AGENT_EXCUSE)}-character, ${wordTotal(AGENT_EXCUSE)}-word entry to ${file}`,
+  );
 }
 
 main();
